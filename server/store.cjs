@@ -1,8 +1,6 @@
 const { createHash, randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
-const { closeSync, mkdirSync, openSync } = require('node:fs');
-const { dirname } = require('node:path');
-const { DatabaseSync } = require('node:sqlite');
 const { promisify } = require('node:util');
+const { openSqliteDatabase } = require('./database.cjs');
 const { createPortfolioStore } = require('./portfolio-store.cjs');
 const { encodeSetupKey, matchingTotpStep } = require('./totp.cjs');
 
@@ -69,27 +67,18 @@ function hashToken(token) {
   return createHash('sha256').update(token).digest();
 }
 
-function transaction(db, operation) {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = operation();
-    db.exec('COMMIT');
-    return result;
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
-}
-
 function retrySeconds(expiresAt, now) {
   return Math.ceil((expiresAt - now) / 1000);
 }
 
-function checkUniqueUsername(operation) {
+async function checkUniqueUsername(operation) {
   try {
-    return operation();
+    return await operation();
   } catch (error) {
-    if (error.errcode === 2067 && error.message.includes('users.username_key')) {
+    if (
+      (error.errcode === 2067 && error.message.includes('users.username_key')) ||
+      (error.code === '23505' && error.constraint === 'users_username_key_key')
+    ) {
       throw new StoreError('username_taken');
     }
     throw error;
@@ -97,94 +86,46 @@ function checkUniqueUsername(operation) {
 }
 
 function openStore(dbPath) {
-  if (dbPath !== ':memory:') {
-    mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
-    closeSync(openSync(dbPath, 'a', 0o600));
-  }
-
-  const db = new DatabaseSync(dbPath);
-  let portfolio;
+  const db = openSqliteDatabase(dbPath);
   try {
-    db.exec(`
-      PRAGMA foreign_keys = ON;
-      PRAGMA busy_timeout = 5000;
-
-      CREATE TABLE IF NOT EXISTS users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        username TEXT NOT NULL,
-        username_key TEXT NOT NULL UNIQUE,
-        role TEXT NOT NULL CHECK (role IN ('admin', 'user')),
-        salt BLOB NOT NULL,
-        password_hash BLOB NOT NULL,
-        credentials_version INTEGER NOT NULL DEFAULT 0
-      ) STRICT;
-
-      CREATE UNIQUE INDEX IF NOT EXISTS users_single_admin ON users(role) WHERE role = 'admin';
-
-      CREATE TABLE IF NOT EXISTS sessions (
-        token_hash BLOB PRIMARY KEY,
-        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        expires_at INTEGER NOT NULL,
-        admin_totp_verified INTEGER NOT NULL DEFAULT 0 CHECK (admin_totp_verified IN (0, 1))
-      ) STRICT;
-
-      CREATE INDEX IF NOT EXISTS sessions_user_id ON sessions(user_id);
-      CREATE INDEX IF NOT EXISTS sessions_expires_at ON sessions(expires_at);
-
-      CREATE TABLE IF NOT EXISTS admin_totp (
-        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-        secret BLOB NOT NULL,
-        last_step INTEGER NOT NULL
-      ) STRICT;
-
-      CREATE TABLE IF NOT EXISTS admin_totp_challenges (
-        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-        token_hash BLOB NOT NULL UNIQUE,
-        enrollment_secret BLOB,
-        expires_at INTEGER NOT NULL,
-        attempts INTEGER NOT NULL
-      ) STRICT;
-    `);
-    transaction(db, () => {
-      if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'admin_totp_verified')) {
-        db.exec(`ALTER TABLE sessions ADD COLUMN admin_totp_verified INTEGER NOT NULL DEFAULT 0
-          CHECK (admin_totp_verified IN (0, 1));
-          DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role = 'admin');`);
-      }
-    });
-    portfolio = createPortfolioStore(db);
+    return createStore(db);
   } catch (error) {
     db.close();
     throw error;
   }
+}
 
+function createStore(db, options = {}) {
+  const portfolio = createPortfolioStore(db, options);
   // Only identities from authenticate can start sign-in. A credential update invalidates older identities.
   const authenticatedIdentities = new WeakMap();
   let closed = false;
+  let closeResult;
 
   return {
     portfolio,
 
     close() {
       if (!closed) {
-        db.close();
         closed = true;
+        closeResult = db.close();
       }
+      return closeResult;
     },
 
     async bootstrapAdmin(value, password) {
       const username = readUsername(value);
       const { salt, hash } = await newCredentials(password);
-      const user = checkUniqueUsername(() => db.prepare(`
-        INSERT INTO users (username, username_key, role, salt, password_hash)
-        SELECT ?, ?, 'admin', ?, ? WHERE NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')
-        RETURNING id, username, role
-      `).get(username, usernameKey(username), salt, hash));
+      return checkUniqueUsername(() => db.transaction(async tx => {
+        const admin = await tx.get("SELECT id FROM users WHERE role = 'admin'");
+        if (admin) throw new StoreError('admin_exists');
 
-      if (!user) {
-        throw new StoreError('admin_exists');
-      }
-      return user;
+        return tx.get(`
+          INSERT INTO users (username, username_key, role, salt, password_hash)
+          VALUES (?, ?, 'admin', ?, ?)
+          RETURNING id, username, role
+        `, username, usernameKey(username), salt, hash);
+      }));
     },
 
     async authenticate(value, password) {
@@ -201,9 +142,9 @@ function openStore(dbPath) {
         return null;
       }
 
-      const record = db.prepare(`
+      const record = await db.get(`
         SELECT id, username, role, salt, password_hash, credentials_version FROM users WHERE username_key = ?
-      `).get(usernameKey(username));
+      `, usernameKey(username));
       const hash = await hashPassword(password, record?.salt ?? dummySalt);
       if (!timingSafeEqual(hash, record?.password_hash ?? dummyHash) || !record) {
         return null;
@@ -215,39 +156,44 @@ function openStore(dbPath) {
       return user;
     },
 
-    createSession(user) {
+    async createSession(user) {
       const identity = authenticatedIdentities.get(user);
       if (!identity) {
         return null;
       }
 
-      const now = Date.now();
-      const token = randomBytes(32).toString('base64url');
-      db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
-      const { changes } = db.prepare(`
-        INSERT INTO sessions (token_hash, user_id, expires_at)
-        SELECT ?, id, ? FROM users WHERE id = ? AND credentials_version = ? AND role = 'user'
-      `).run(hashToken(token), now + SESSION_TTL_MS, identity.id, identity.version);
-      return changes === 1 ? token : null;
+      return db.transaction(async tx => {
+        const now = Date.now();
+        await tx.run('DELETE FROM sessions WHERE expires_at <= ?', now);
+        const account = await tx.get(`
+          SELECT id FROM users WHERE id = ? AND credentials_version = ? AND role = 'user'
+        `, identity.id, identity.version);
+        if (!account) return null;
+
+        const token = randomBytes(32).toString('base64url');
+        await tx.run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
+          hashToken(token), account.id, now + SESSION_TTL_MS);
+        return token;
+      });
     },
 
-    startAdminTotp(user) {
+    async startAdminTotp(user) {
       const identity = authenticatedIdentities.get(user);
       if (!identity) return null;
 
-      return transaction(db, () => {
-        const account = db.prepare(`
+      return db.transaction(async tx => {
+        const account = await tx.get(`
           SELECT users.id, admin_totp.secret FROM users
           LEFT JOIN admin_totp ON admin_totp.user_id = users.id
           WHERE users.id = ? AND users.credentials_version = ? AND users.role = 'admin'
-        `).get(identity.id, identity.version);
+        `, identity.id, identity.version);
         if (!account) return null;
 
         const now = Date.now();
-        const active = db.prepare(`
+        const active = await tx.get(`
           SELECT enrollment_secret, expires_at, attempts FROM admin_totp_challenges
           WHERE user_id = ? AND expires_at > ?
-        `).get(account.id, now);
+        `, account.id, now);
         // A new password login replaces the token but keeps the current attempt window.
         const attempts = active?.attempts ?? 0;
         const expiresAt = active?.expires_at ?? now + TOTP_CHALLENGE_TTL_MS;
@@ -255,31 +201,31 @@ function openStore(dbPath) {
 
         const challenge = randomBytes(32).toString('base64url');
         const enrollmentSecret = account.secret ? null : active?.enrollment_secret ?? randomBytes(20);
-        db.prepare(`
+        await tx.run(`
           INSERT INTO admin_totp_challenges (user_id, token_hash, enrollment_secret, expires_at, attempts)
           VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(user_id) DO UPDATE SET token_hash = excluded.token_hash,
             enrollment_secret = excluded.enrollment_secret, expires_at = excluded.expires_at, attempts = excluded.attempts
-        `).run(account.id, hashToken(challenge), enrollmentSecret, expiresAt, attempts);
+        `, account.id, hashToken(challenge), enrollmentSecret, expiresAt, attempts);
 
         return enrollmentSecret ? { challenge, setupKey: encodeSetupKey(enrollmentSecret) } : { challenge };
       });
     },
 
-    completeAdminTotp(challenge, code) {
+    async completeAdminTotp(challenge, code) {
       const challengeHash = hashToken(challenge);
       if (!challengeHash) return { status: 'expired' };
 
-      return transaction(db, () => {
+      return db.transaction(async tx => {
         const now = Date.now();
-        const active = db.prepare(`
+        const active = await tx.get(`
           SELECT users.id, users.username, users.role, challenge.enrollment_secret, challenge.expires_at,
             challenge.attempts, admin_totp.secret, admin_totp.last_step
           FROM admin_totp_challenges AS challenge
           JOIN users ON users.id = challenge.user_id
           LEFT JOIN admin_totp ON admin_totp.user_id = users.id
           WHERE challenge.token_hash = ? AND challenge.expires_at > ? AND users.role = 'admin'
-        `).get(challengeHash, now);
+        `, challengeHash, now);
         if (!active) return { status: 'expired' };
 
         const limited = { status: 'limited', retryAfter: retrySeconds(active.expires_at, now) };
@@ -288,111 +234,106 @@ function openStore(dbPath) {
         const secret = active.secret ?? active.enrollment_secret;
         const step = matchingTotpStep(secret, code, now, active.last_step ?? -1);
         if (step === null) {
-          db.prepare('UPDATE admin_totp_challenges SET attempts = attempts + 1 WHERE user_id = ?').run(active.id);
+          await tx.run('UPDATE admin_totp_challenges SET attempts = attempts + 1 WHERE user_id = ?', active.id);
           return active.attempts + 1 >= MAX_TOTP_ATTEMPTS ? limited : { status: 'incorrect' };
         }
 
-        db.prepare(`
+        await tx.run(`
           INSERT INTO admin_totp (user_id, secret, last_step) VALUES (?, ?, ?)
           ON CONFLICT(user_id) DO UPDATE SET last_step = excluded.last_step
-        `).run(active.id, secret, step);
-        db.prepare('DELETE FROM admin_totp_challenges WHERE user_id = ?').run(active.id);
-        db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
+        `, active.id, secret, step);
+        await tx.run('DELETE FROM admin_totp_challenges WHERE user_id = ?', active.id);
+        await tx.run('DELETE FROM sessions WHERE expires_at <= ?', now);
         const token = randomBytes(32).toString('base64url');
-        db.prepare(`
+        await tx.run(`
           INSERT INTO sessions (token_hash, user_id, expires_at, admin_totp_verified) VALUES (?, ?, ?, 1)
-        `).run(hashToken(token), active.id, now + SESSION_TTL_MS);
+        `, hashToken(token), active.id, now + SESSION_TTL_MS);
         return { status: 'verified', token, user: { id: active.id, username: active.username, role: active.role } };
       });
     },
 
-    resetAdminTotp(value) {
+    async resetAdminTotp(value) {
       const username = readUsername(value);
-      return transaction(db, () => {
-        const admin = db.prepare(`
+      return db.transaction(async tx => {
+        const admin = await tx.get(`
           UPDATE users SET credentials_version = credentials_version + 1
           WHERE username_key = ? AND role = 'admin' RETURNING id, username, role
-        `).get(usernameKey(username));
+        `, usernameKey(username));
         if (!admin) throw new StoreError('admin_not_found');
-        db.prepare('DELETE FROM admin_totp WHERE user_id = ?').run(admin.id);
-        db.prepare('DELETE FROM admin_totp_challenges WHERE user_id = ?').run(admin.id);
-        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(admin.id);
+        await tx.run('DELETE FROM admin_totp WHERE user_id = ?', admin.id);
+        await tx.run('DELETE FROM admin_totp_challenges WHERE user_id = ?', admin.id);
+        await tx.run('DELETE FROM sessions WHERE user_id = ?', admin.id);
         return admin;
       });
     },
 
-    sessionUser(token) {
+    async sessionUser(token) {
       const hash = hashToken(token);
       if (!hash) {
         return null;
       }
-      return db.prepare(`
+      return await db.get(`
         SELECT users.id, users.username, users.role FROM sessions
         JOIN users ON users.id = sessions.user_id
         WHERE sessions.token_hash = ? AND sessions.expires_at > ?
           AND (users.role = 'user' OR sessions.admin_totp_verified = 1)
-      `).get(hash, Date.now()) ?? null;
+      `, hash, Date.now()) ?? null;
     },
 
-    deleteSession(token) {
+    async deleteSession(token) {
       const hash = hashToken(token);
       if (hash) {
-        db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hash);
+        await db.run('DELETE FROM sessions WHERE token_hash = ?', hash);
       }
     },
 
-    listUsers() {
-      return db.prepare(`
+    async listUsers() {
+      return db.all(`
         SELECT id, username, role FROM users WHERE role = 'user' ORDER BY username_key, id
-      `).all();
+      `);
     },
 
     async createUser(value, password) {
       const username = readUsername(value);
       const { salt, hash } = await newCredentials(password);
-      return checkUniqueUsername(() => db.prepare(`
+      return checkUniqueUsername(() => db.get(`
         INSERT INTO users (username, username_key, role, salt, password_hash)
         VALUES (?, ?, 'user', ?, ?)
         RETURNING id, username, role
-      `).get(username, usernameKey(username), salt, hash));
+      `, username, usernameKey(username), salt, hash));
     },
 
     async updateUser(id, changes) {
       const username = changes.username === undefined ? null : readUsername(changes.username);
       const credentials = changes.password === undefined ? null : await newCredentials(changes.password);
 
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        const user = db.prepare("SELECT id, username, role FROM users WHERE id = ? AND role = 'user'").get(id);
+      return checkUniqueUsername(() => db.transaction(async tx => {
+        const user = await tx.get("SELECT id, username, role FROM users WHERE id = ? AND role = 'user'", id);
         if (!user) {
           throw new StoreError('user_not_found');
         }
 
         const newUsername = username ?? user.username;
         if (newUsername !== user.username || credentials) {
-          checkUniqueUsername(() => db.prepare(`
+          await tx.run(`
             UPDATE users SET username = ?, username_key = ?, salt = COALESCE(?, salt),
               password_hash = COALESCE(?, password_hash), credentials_version = credentials_version + 1
             WHERE id = ? AND role = 'user'
-          `).run(newUsername, usernameKey(newUsername), credentials?.salt ?? null, credentials?.hash ?? null, id));
-          db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+          `, newUsername, usernameKey(newUsername), credentials?.salt ?? null, credentials?.hash ?? null, id);
+          await tx.run('DELETE FROM sessions WHERE user_id = ?', id);
         }
 
-        db.exec('COMMIT');
         return { ...user, username: newUsername };
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
+      }));
     },
 
-    deleteUser(id) {
-      const { changes } = db.prepare("DELETE FROM users WHERE id = ? AND role = 'user'").run(id);
-      if (changes === 0) {
-        throw new StoreError('user_not_found');
-      }
+    async deleteUser(id) {
+      return db.transaction(async tx => {
+        const { changes } = await tx.run("DELETE FROM users WHERE id = ? AND role = 'user'", id);
+        if (changes === 0) throw new StoreError('user_not_found');
+      });
     },
   };
 }
 
-module.exports = { openStore, StoreError, SESSION_TTL_MS };
+module.exports = { createStore, openStore, StoreError, SESSION_TTL_MS };

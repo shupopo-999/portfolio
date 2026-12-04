@@ -4,7 +4,7 @@
 
 ## ローカルで起動
 
-Node.js 22.11 以降が必要です。
+Node.js 22.19 以降が必要です。Amplify の実行環境に合わせて Node.js 24 を推奨します。
 
 ```sh
 npm ci
@@ -34,7 +34,34 @@ npm run reset-admin-2fa -- admin
 
 作品一覧と SNS の各項目では「URLを追加」でリンク先と表示文字を設定できます。画像枠は空の枠も含めて1項目に5個まで追加できます。枠をクリックして画像を選択・差し替えし、各枠の「枠を削除」で取り除けます。画像は PNG、JPEG、WebP、GIF に対応し、1ファイルにつき5 MBまで添付できます。「変更を保存」を押すと一般アカウントでの閲覧にも反映されます。
 
-## 本番で起動
+## AWS Amplify Gen 3 にデプロイ
+
+`npm run build:amplify` で画面と API の配信パッケージを作ります。ポートフォリオのファイルはログインを確認するサーバー側に含めます。アカウント、二段階認証、編集内容、画像は Amplify の PostgreSQL に保存します。
+
+初回は AWS CLI v2 でサインインし、`env get` に表示される本番 URL が対象サイトと一致することを確認します。
+
+```powershell
+aws amplifygen3 env get --app portfolio --env production --region ap-northeast-1
+aws amplifygen3 deploy --app portfolio --env preview --region ap-northeast-1
+```
+
+既存アプリのバックエンドは初回の CLI デプロイで作成します。アプリでフォークからのプルリクエストの自動デプロイが有効な場合は、その環境で無効にしてから追加します。プレビューでログインと保存を確認してから、`--env production` を指定して本番へデプロイします。初回以降は Git 連携のデプロイでも SQL マイグレーションが適用されます。 [AWS のバックエンド追加手順](https://docs.aws.amazon.com/amplify/latest/userguide/backend-add-remove.html)
+
+既存アカウントと保存データを引き継ぐ場合、デプロイでテーブルが作成された後、移行先が空の状態で SQLite を取り込みます。以下は本番の例です。プレビューで試すときは `--env preview` を指定します。
+
+```powershell
+$env:PORTFOLIO_POSTGRES_URL = aws amplifygen3 db token --app portfolio --env production --region ap-northeast-1 --query uri --output text
+try {
+  if ($LASTEXITCODE -ne 0 -or -not $env:PORTFOLIO_POSTGRES_URL) { throw 'DB の接続情報を取得できませんでした。' }
+  npm run import-sqlite -- .portfolio-data/accounts.sqlite
+} finally {
+  Remove-Item Env:PORTFOLIO_POSTGRES_URL -ErrorAction SilentlyContinue
+}
+```
+
+新規に始める場合は、同じ接続情報を設定して `npm run setup-admin -- admin` を実行します。移行後やドメイン切り替え後は、各ユーザーがログインし直します。ドメインは Amplify の設定で追加でき、API の URL はコード側で変更する必要がありません。
+
+## Node.js サーバーで直接配信
 
 ```sh
 npm run build

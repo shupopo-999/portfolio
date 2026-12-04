@@ -3,13 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "dependencies": {
+    "@aws-amplifygen3/adapter-astro": "1.0.1",
+    "@aws-amplifygen3/db-js": "1.0.0",
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.2",
     "@types/react-router-dom": "^5.3.3",
     "@types/typescript": "^0.4.29",
+    "astro": "5.18.2",
     "bootstrap": "^5.3.3",
     "cra-template-typescript": "1.2.0",
     "file-loader": "^6.2.0",
+    "pg": "8.23.1",
     "react": "^19.0.0",
     "react-bootstrap": "^2.10.6",
     "react-dom": "^19.0.0",
@@ -19,9 +23,11 @@
   "scripts": {
     "start": "node --experimental-sqlite server/dev.cjs",
     "build": "react-scripts build",
+    "build:amplify": "npm run build && astro build && node amplify-app/package-assets.mjs",
     "serve": "node --experimental-sqlite server/index.cjs",
     "setup-admin": "node --experimental-sqlite server/setup-admin.cjs",
     "reset-admin-2fa": "node --experimental-sqlite server/reset-admin-2fa.cjs",
+    "import-sqlite": "node --experimental-sqlite server/import-sqlite.cjs",
     "test:accounts": "node --experimental-sqlite --test server/accounts.test.cjs",
     "test:portfolio": "node --experimental-sqlite --test server/portfolio.test.cjs",
     "test": "react-scripts test",
@@ -49,6 +55,6 @@
     "typescript": "^4.9.5"
   },
   "engines": {
-    "node": ">=22.11.0"
+    "node": ">=22.19.0"
   }
 }

@@ -68,7 +68,7 @@ async function createFixture(t, { withStatic = false } = {}) {
       try {
         return await store.bootstrapAdmin(username, password);
       } finally {
-        store.close();
+        await store.close();
       }
     },
     async start({ secureCookies } = {}) {
@@ -381,7 +381,7 @@ test('existing password-only sessions lose admin access after the schema migrati
   try {
     member = { ...await store.createUser(userCredentials.username, userCredentials.password) };
   } finally {
-    store.close();
+    await store.close();
   }
 
   // Use the sessions table shape from before admin TOTP was introduced.
@@ -432,10 +432,10 @@ test('a local authenticator reset invalidates admin sessions and pending challen
 
   const store = openStore(fixture.databasePath);
   try {
-    assert.throws(() => store.resetAdminTotp(userCredentials.username), { code: 'admin_not_found' });
-    assert.deepEqual({ ...store.resetAdminTotp(adminCredentials.username) }, admin);
+    await assert.rejects(store.resetAdminTotp(userCredentials.username), { code: 'admin_not_found' });
+    assert.deepEqual({ ...await store.resetAdminTotp(adminCredentials.username) }, admin);
   } finally {
-    store.close();
+    await store.close();
   }
 
   assert.equal(await sessionUser(app, cookie), null);

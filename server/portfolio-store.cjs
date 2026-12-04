@@ -6,9 +6,10 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_ITEM_IMAGES = 5;
 const MAX_STORED_IMAGE_BYTES = 256 * 1024 * 1024;
 const DRAFT_IMAGE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+const IMAGE_QUERY_BATCH_SIZE = 500;
 const assetPrefix = '/api/portfolio/assets/';
 const uploadPrefix = '/api/portfolio/images/';
-const builtinDirectory = join(__dirname, '..', 'src', 'images');
+const snapshotQuery = 'SELECT revision, document FROM portfolio_content WHERE id = 1';
 const standardPaths = new Set(['/', '/work-history', '/deli', '/blog', '/sns']);
 const sectionLayouts = new Set(['stack', 'two-columns', 'three-columns', 'timeline']);
 const itemLayouts = new Set(['card', 'split', 'accent', 'dark', 'skill', 'social']);
@@ -179,10 +180,12 @@ function detectImageType(data) {
   return null;
 }
 
-function createPortfolioStore(db) {
+function createPortfolioStore(db, { builtinDirectory = join(__dirname, '..', 'src', 'images') } = {}) {
   const defaultDocument = require('./portfolio-default.json');
+  const defaultSources = imageSources(defaultDocument);
+  const defaultJson = JSON.stringify(defaultDocument);
   const builtinFiles = new Map();
-  for (const src of imageSources(defaultDocument)) {
+  for (const src of defaultSources) {
     if (!src.startsWith(assetPrefix)) continue;
     const filename = decodeURIComponent(src.slice(assetPrefix.length));
     if (!builtinNamePattern.test(filename) || src !== assetPrefix + encodeURIComponent(filename)) {
@@ -191,94 +194,81 @@ function createPortfolioStore(db) {
     builtinFiles.set(src, filename);
   }
   const builtinNames = new Set(builtinFiles.values());
+  validateDocument(defaultDocument, src => builtinFiles.has(src));
 
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS portfolio_content (
-      id INTEGER PRIMARY KEY CHECK (id = 1),
-      revision INTEGER NOT NULL CHECK (revision >= 0),
-      document TEXT NOT NULL
-    ) STRICT;
-
-    CREATE TABLE IF NOT EXISTS portfolio_images (
-      id TEXT PRIMARY KEY,
-      type TEXT NOT NULL,
-      data BLOB NOT NULL,
-      last_used_at INTEGER NOT NULL
-    ) STRICT;
-  `);
-
-  const getSnapshot = db.prepare('SELECT revision, document FROM portfolio_content WHERE id = 1');
-  const getRevision = db.prepare('SELECT revision FROM portfolio_content WHERE id = 1');
-  const updateSnapshot = db.prepare(`
-    UPDATE portfolio_content
-    SET revision = revision + 1, document = ?
-    WHERE id = 1 AND revision = ?
-  `);
-  const imageById = db.prepare('SELECT data, type FROM portfolio_images WHERE id = ?');
-  const hasImage = db.prepare('SELECT 1 FROM portfolio_images WHERE id = ?');
-  const touchImage = db.prepare('UPDATE portfolio_images SET last_used_at = ? WHERE id = ?');
-  const insertImage = db.prepare('INSERT INTO portfolio_images (id, type, data, last_used_at) VALUES (?, ?, ?, ?)');
-  const totalImageSize = db.prepare('SELECT COALESCE(SUM(length(data)), 0) AS bytes FROM portfolio_images');
-  const expiredImages = db.prepare('SELECT id FROM portfolio_images WHERE last_used_at < ?');
-  const deleteImage = db.prepare('DELETE FROM portfolio_images WHERE id = ?');
-
-  if (!getSnapshot.get()) {
-    validateDocument(defaultDocument, src => builtinFiles.has(src));
-    db.prepare('INSERT OR IGNORE INTO portfolio_content (id, revision, document) VALUES (1, 0, ?)')
-      .run(JSON.stringify(defaultDocument));
-  }
-
-  function getContent() {
-    const { revision, document } = getSnapshot.get();
+  async function getContent() {
+    const { revision, document } = await db.get(snapshotQuery) ?? { revision: 0, document: defaultJson };
     return { revision, document: JSON.parse(document) };
   }
 
-  let publishedImages = { revision: -1, sources: new Set() };
-
-  function getPublishedSources() {
-    if (getRevision.get().revision !== publishedImages.revision) {
-      const { revision, document } = getContent();
-      publishedImages = { revision, sources: imageSources(document) };
+  let publishedImages;
+  function getPublishedSources(snapshot) {
+    if (snapshot?.document == null) return defaultSources;
+    if (publishedImages?.document !== snapshot.document) {
+      publishedImages = {
+        document: snapshot.document,
+        sources: imageSources(JSON.parse(snapshot.document)),
+      };
     }
     return publishedImages.sources;
   }
 
-  function transact(operation) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const result = operation();
-      db.exec('COMMIT');
-      return result;
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
+  async function validateSave(tx, document, savedDocument) {
+    const uploadIds = new Set();
+    validateDocument(document, src => {
+      if (builtinFiles.has(src)) return true;
+      if (!src.startsWith(uploadPrefix)) return false;
+      const id = src.slice(uploadPrefix.length);
+      if (!imageIdPattern.test(id)) return false;
+      uploadIds.add(id);
+      return true;
+    }, existingImageLimits(savedDocument));
+
+    const ids = [...uploadIds];
+    for (let start = 0; start < ids.length; start += IMAGE_QUERY_BATCH_SIZE) {
+      const batch = ids.slice(start, start + IMAGE_QUERY_BATCH_SIZE);
+      const placeholders = batch.map(() => '?').join(', ');
+      const rows = await tx.all(`SELECT id FROM portfolio_images WHERE id IN (${placeholders})`, ...batch);
+      validate(rows.length === batch.length, '画像を確認してください。必要な場合は添付し直してください。');
     }
   }
 
-  function imageExists(src) {
-    if (builtinFiles.has(src)) return true;
-    if (!src.startsWith(uploadPrefix)) return false;
-    const id = src.slice(uploadPrefix.length);
-    return imageIdPattern.test(id) && Boolean(hasImage.get(id));
+  async function totalImageSize(tx) {
+    const { bytes } = await tx.get('SELECT COALESCE(SUM(length(data)), 0) AS bytes FROM portfolio_images');
+    return bytes;
   }
 
-  function pruneExpiredUploads(now) {
-    const retained = getPublishedSources();
-    for (const { id } of expiredImages.all(now - DRAFT_IMAGE_LIFETIME_MS)) {
-      if (!retained.has(uploadPrefix + id)) deleteImage.run(id);
+  async function pruneExpiredUploads(tx, now) {
+    const retained = getPublishedSources(await tx.get(snapshotQuery));
+    const expired = await tx.all('SELECT id FROM portfolio_images WHERE last_used_at < ?', now - DRAFT_IMAGE_LIFETIME_MS);
+    const ids = expired.map(row => row.id).filter(id => !retained.has(uploadPrefix + id));
+    for (let start = 0; start < ids.length; start += IMAGE_QUERY_BATCH_SIZE) {
+      const batch = ids.slice(start, start + IMAGE_QUERY_BATCH_SIZE);
+      const placeholders = batch.map(() => '?').join(', ');
+      await tx.run(`DELETE FROM portfolio_images WHERE id IN (${placeholders})`, ...batch);
     }
   }
 
   return {
     getContent,
 
-    saveContent(payload) {
+    async saveContent(payload) {
       validateObject(payload, ['revision', 'document']);
       const { revision, document } = payload;
       validate(Number.isSafeInteger(revision) && revision >= 0, '保存する版を確認してください。');
-      return transact(() => {
-        validateDocument(document, imageExists, existingImageLimits(getContent().document));
-        const { changes } = updateSnapshot.run(JSON.stringify(document), revision);
+      return db.transaction(async tx => {
+        const snapshot = await tx.get(snapshotQuery);
+        await validateSave(tx, document, snapshot ? JSON.parse(snapshot.document) : defaultDocument);
+        if (!snapshot) {
+          await tx.run(`
+            INSERT INTO portfolio_content (id, revision, document) VALUES (1, 0, ?)
+            ON CONFLICT (id) DO NOTHING
+          `, defaultJson);
+        }
+        const { changes } = await tx.run(`
+          UPDATE portfolio_content SET revision = revision + 1, document = ?
+          WHERE id = 1 AND revision = ?
+        `, JSON.stringify(document), revision);
         if (changes !== 1) {
           throw new PortfolioError(409, '別の画面で更新されています。最新の内容を読み込んでから編集してください。');
         }
@@ -286,35 +276,53 @@ function createPortfolioStore(db) {
       });
     },
 
-    addImage(data) {
+    async addImage(data) {
       validate(Buffer.isBuffer(data), '画像データを確認してください。');
       if (data.length > MAX_IMAGE_BYTES) throw new PortfolioError(413, '画像は5MB以下にしてください。');
       const type = detectImageType(data);
       if (!type) throw new PortfolioError(415, 'PNG、JPEG、WebP、GIF の画像を選択してください。');
       const id = createHash('sha256').update(data).digest('hex');
-      return transact(() => {
+      return db.transaction(async tx => {
         const now = Date.now();
-        if (!touchImage.run(now, id).changes) {
-          if (totalImageSize.get().bytes + data.length > MAX_STORED_IMAGE_BYTES) pruneExpiredUploads(now);
-          if (totalImageSize.get().bytes + data.length > MAX_STORED_IMAGE_BYTES) {
+        const { changes } = await tx.run('UPDATE portfolio_images SET last_used_at = ? WHERE id = ?', now, id);
+        if (!changes) {
+          let bytes = await totalImageSize(tx);
+          if (bytes + data.length > MAX_STORED_IMAGE_BYTES) {
+            await pruneExpiredUploads(tx, now);
+            bytes = await totalImageSize(tx);
+          }
+          if (bytes + data.length > MAX_STORED_IMAGE_BYTES) {
             throw new PortfolioError(413, '画像保存領域の上限に達しました。');
           }
-          insertImage.run(id, type, data, now);
+          await tx.run('INSERT INTO portfolio_images (id, type, data, last_used_at) VALUES (?, ?, ?, ?)', id, type, data, now);
         }
         return { src: uploadPrefix + id };
       });
     },
 
-    getImage(id, includeUnpublished = false) {
-      if (!imageIdPattern.test(id) || (!includeUnpublished && !getPublishedSources().has(uploadPrefix + id))) {
-        return null;
+    async getImage(id, includeUnpublished = false) {
+      if (!imageIdPattern.test(id)) return null;
+      if (includeUnpublished) {
+        return await db.get('SELECT data, type FROM portfolio_images WHERE id = ?', id) ?? null;
       }
-      return imageById.get(id) ?? null;
+
+      // Read the image and its publication state in one database snapshot.
+      const row = await db.get(`
+        SELECT image.data, image.type, content.document
+        FROM portfolio_images AS image
+        LEFT JOIN portfolio_content AS content ON content.id = 1
+        WHERE image.id = ?
+      `, id);
+      if (!row || !getPublishedSources(row).has(uploadPrefix + id)) return null;
+      return { data: row.data, type: row.type };
     },
 
     async getBuiltinImage(filename, includeUnpublished = false) {
       if (!builtinNames.has(filename) ||
-          (!includeUnpublished && !getPublishedSources().has(assetPrefix + encodeURIComponent(filename)))) return null;
+          (!includeUnpublished &&
+            !getPublishedSources(await db.get(snapshotQuery)).has(assetPrefix + encodeURIComponent(filename)))) {
+        return null;
+      }
       try {
         const data = await readFile(join(builtinDirectory, filename));
         const type = detectImageType(data);

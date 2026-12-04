@@ -42,7 +42,7 @@ async function createFixture(t) {
     await store.bootstrapAdmin(administrator.username, administrator.password);
     await store.createUser(member.username, member.password);
   } finally {
-    store.close();
+    await store.close();
   }
 
   async function start() {

@@ -11,6 +11,11 @@
 # production
 /build
 /.portfolio-data/
+/.amplify/
+/.astro/
+/dist/
+/amplify.local.json
+/.secrets/
 
 # misc
 .DS_Store

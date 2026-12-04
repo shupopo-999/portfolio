@@ -2,7 +2,8 @@ const readline = require('node:readline/promises');
 const { Writable } = require('node:stream');
 const { stdin, stdout } = require('node:process');
 const { databasePath } = require('./config.cjs');
-const { openStore, StoreError } = require('./store.cjs');
+const { openPostgresDatabase } = require('./database.cjs');
+const { createStore, openStore, StoreError } = require('./store.cjs');
 
 async function readPassword() {
   const hiddenOutput = new Writable({
@@ -34,12 +35,15 @@ async function main() {
   if (!username || args.length) throw new Error('使い方: npm run setup-admin -- <管理者のユーザー名>');
 
   const password = await readPassword();
-  const store = openStore(databasePath);
+  const connectionString = process.env.PORTFOLIO_POSTGRES_URL;
+  const store = connectionString
+    ? createStore(await openPostgresDatabase({ connectionString }))
+    : openStore(databasePath);
   try {
     const admin = await store.bootstrapAdmin(username, password);
     console.log(`管理者「${admin.username}」を作成しました。`);
   } finally {
-    store.close();
+    await store.close();
   }
 }
 

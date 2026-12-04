@@ -1,0 +1,9 @@
+{
+  "name": "portfolio",
+  "deploy": {
+    "install": "npm ci",
+    "build": "npm run build:amplify",
+    "output_directory": ".amplify"
+  },
+  "backend": {}
+}
