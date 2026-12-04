@@ -17,8 +17,13 @@
     "react-scripts": "^5.0.1"
   },
   "scripts": {
-    "start": "react-scripts start",
+    "start": "node --experimental-sqlite server/dev.cjs",
     "build": "react-scripts build",
+    "serve": "node --experimental-sqlite server/index.cjs",
+    "setup-admin": "node --experimental-sqlite server/setup-admin.cjs",
+    "reset-admin-2fa": "node --experimental-sqlite server/reset-admin-2fa.cjs",
+    "test:accounts": "node --experimental-sqlite --test server/accounts.test.cjs",
+    "test:portfolio": "node --experimental-sqlite --test server/portfolio.test.cjs",
     "test": "react-scripts test",
     "eject": "react-scripts eject"
   },
@@ -42,5 +47,8 @@
   },
   "devDependencies": {
     "typescript": "^4.9.5"
+  },
+  "engines": {
+    "node": ">=22.11.0"
   }
 }

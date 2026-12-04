@@ -1,0 +1,58 @@
+.home-profile-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: clamp(16px, 5vw, 56px);
+  align-items: center;
+}
+
+.home-profile-hero h1 {
+  margin-bottom: 6px;
+}
+
+.home-profile-kana {
+  margin: 0;
+  color: #dbeafe;
+  letter-spacing: .08em;
+}
+
+.home-profile-photo {
+  display: block;
+  width: clamp(78px, 15vw, 144px);
+  aspect-ratio: 1;
+  border: 3px solid #dbeafe;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 10px 28px rgba(8, 22, 47, .27);
+}
+
+.home-profile-summary p + p {
+  margin-top: 12px;
+}
+
+.home-skill-media {
+  display: grid;
+  min-height: 94px;
+  place-items: center;
+  margin-bottom: 20px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.home-skill-media img {
+  display: block;
+  width: 100%;
+  max-width: 144px;
+  height: 64px;
+  object-fit: contain;
+}
+
+.home-skill-card h3 {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+}
+
+.home-skill-card p {
+  margin: 0;
+  line-height: 1.7;
+}

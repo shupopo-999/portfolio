@@ -1,46 +1,55 @@
-# Getting Started with Create React App
+# ポートフォリオ
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+ポートフォリオの閲覧には、管理者または一般アカウントでのログインが必要です。未ログインの状態で各ページを開くとログイン画面に移動します。管理者は、ヘッダーの「アカウント管理」から一般アカウントの作成、ユーザー名・パスワードの変更、削除ができます。
 
-## Available Scripts
+## ローカルで起動
 
-In the project directory, you can run:
+Node.js 22.11 以降が必要です。
 
-### `npm start`
+```sh
+npm ci
+npm run setup-admin -- admin
+npm start
+```
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+`setup-admin` は新しいデータベースの初回だけ実行します。任意の管理者ユーザー名を指定し、端末のプロンプトに12〜128文字のパスワードを入力します。開発サーバーの [ログイン画面](http://localhost:3000/login) からそのアカウントでログインできます。
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+ユーザー名は1〜64文字で、大文字と小文字を区別せず重複を判定します。一般アカウントのユーザー名・パスワードを変更した場合やアカウントを削除した場合、そのアカウントのセッションは失効します。
 
-### `npm test`
+### 管理者の二段階認証
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+初回は管理者のユーザー名とパスワードを入力し、画面に表示されたセットアップキーを認証アプリに時間ベースのキーとして手動登録します。認証アプリが表示する6桁のコードを入力すると登録とログインが完了します。次回からはパスワードの後に6桁のコードを入力します。
 
-### `npm run build`
+端末の紛失などで認証アプリが使えない場合は、サーバーの端末で次を実行します。`admin` は管理者のユーザー名に置き換えてください。実行すると管理者の既存セッションが失効し、次のログインで認証アプリを登録し直せます。本番環境では `serve` と同じ `PORTFOLIO_DB_PATH` を指定します。
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+```sh
+npm run reset-admin-2fa -- admin
+```
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+## ポートフォリオを編集
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+管理者でログインし、ヘッダーのスイッチを「編集モード」に切り替えます。ナビゲーションの末尾にある「＋」でページを、ページやセクションの末尾にある「＋」でセクションや項目を追加できます。上部のページ名をドラッグするとページの順番を、項目のブロックをドラッグすると項目の順番や所属セクションを変更できます。
 
-### `npm run eject`
+ページの本文や見出しはダブルクリックで編集します。各項目の「項目を削除」でその項目を、「セクションを削除」で中の項目を含めてセクションを削除できます。「セクション設定」では列数や項目の設定を変更できます。「閲覧モード」に切り替えると、このタブの下書きを閲覧画面で確認できます。
 
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
+作品一覧と SNS の各項目では「URLを追加」でリンク先と表示文字を設定できます。画像枠は空の枠も含めて1項目に5個まで追加できます。枠をクリックして画像を選択・差し替えし、各枠の「枠を削除」で取り除けます。画像は PNG、JPEG、WebP、GIF に対応し、1ファイルにつき5 MBまで添付できます。「変更を保存」を押すと一般アカウントでの閲覧にも反映されます。
 
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+## 本番で起動
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
+```sh
+npm run build
+npm run serve
+```
 
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
+Node サーバーが画面と API を同じオリジンで配信し、各ページや画像のリクエストでログイン状態を確認します。待ち受け先は `HOST` と `PORT` で指定でき、既定値は `127.0.0.1:3000` です。手元では [http://localhost:3000/login](http://localhost:3000/login) で確認できます。
 
-## Learn More
+公開環境では HTTPS を使用します。リバースプロキシを使う場合は、静的ファイルを含む全リクエストを Node サーバーに転送し、元の `Host` ヘッダーを渡してください。
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+アカウント、セッション、保存したポートフォリオと添付画像は既定で `.portfolio-data/accounts.sqlite` に保存します。本番環境では `PORTFOLIO_DB_PATH` で永続ストレージ上のファイルを指定し、初回の `setup-admin` と `serve` で同じパスを指定してください。配信環境には初期画像が入った `src/images` ディレクトリも含めてください。
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+## アカウント機能のテスト
+
+```sh
+npm run test:accounts
+npm run test:portfolio
+```

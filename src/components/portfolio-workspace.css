@@ -1,0 +1,63 @@
+.portfolio-workspace {
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 24px var(--portfolio-gutter) 48px;
+}
+
+.portfolio-edit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  border-inline-start: 4px solid var(--career-blue);
+}
+
+.portfolio-edit-toolbar h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.portfolio-edit-toolbar p {
+  margin: 4px 0 0;
+  color: var(--career-muted);
+}
+
+.portfolio-edit-toolbar .portfolio-edit-message {
+  flex-basis: 100%;
+}
+
+.portfolio-edit-toolbar .account-error {
+  color: #8c1c2c;
+}
+
+.portfolio-edit-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(290px, 365px);
+  gap: 20px;
+  align-items: start;
+}
+
+.portfolio-edit-layout > .portfolio-page {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+}
+
+.portfolio-editor-notice {
+  max-width: var(--portfolio-width);
+  margin: 16px auto 0;
+}
+
+@media (max-width: 950px) {
+  .portfolio-edit-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .portfolio-editor-notice {
+    margin-inline: var(--portfolio-gutter);
+  }
+}

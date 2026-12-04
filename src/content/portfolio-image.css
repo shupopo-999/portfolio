@@ -1,0 +1,84 @@
+.portfolio-image-picker {
+  position: relative;
+  min-width: 0;
+}
+
+.portfolio-image-picker-button {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.portfolio-image-picker-button:not(:disabled):hover,
+.portfolio-image-picker-button:focus-visible {
+  outline: 2px solid var(--career-blue);
+  outline-offset: 3px;
+}
+
+.portfolio-image-picker-button:disabled {
+  cursor: wait;
+}
+
+.portfolio-remove-image {
+  display: block;
+  margin-block-start: 6px;
+  margin-inline-start: auto;
+}
+
+.portfolio-image-picker-hint {
+  position: absolute;
+  inset: auto 0 8px;
+  width: max-content;
+  max-width: calc(100% - 8px);
+  margin-inline: auto;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--career-navy);
+  color: #fff;
+  font-size: .75rem;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.portfolio-image-picker-button:not(:disabled):hover .portfolio-image-picker-hint,
+.portfolio-image-picker-button:focus-visible .portfolio-image-picker-hint {
+  opacity: 1;
+}
+
+.portfolio-image-picker .portfolio-image-placeholder {
+  display: grid;
+  min-height: 64px;
+  place-items: center;
+  padding: 6px;
+  border: 1px dashed var(--career-blue);
+  border-radius: 8px;
+  background: var(--career-pale);
+  color: var(--career-blue);
+  font-size: .8rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.portfolio-image-picker .portfolio-image-placeholder.home-profile-photo {
+  border-radius: 50%;
+}
+
+.portfolio-image-picker-status,
+.portfolio-image-picker-error {
+  margin: 6px 0 0;
+  font-size: .8rem;
+}
+
+.portfolio-image-picker-error {
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: #fff3f3;
+  color: #8c1c2c;
+}

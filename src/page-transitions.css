@@ -1,0 +1,73 @@
+.portfolio-view-stack {
+  position: relative;
+}
+
+.portfolio-view-stack.portfolio-is-sliding {
+  isolation: isolate;
+  overflow: clip;
+}
+
+.portfolio-transition-view {
+  --portfolio-slide-easing: cubic-bezier(.22, .61, .36, 1);
+  --portfolio-slide-offset: 22px;
+}
+
+.portfolio-transition-view[data-slide-direction="backward"] {
+  --portfolio-slide-offset: -22px;
+}
+
+.portfolio-transition-view.portfolio-slide-out {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.portfolio-is-sliding > .portfolio-transition-view.portfolio-slide-in {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes portfolio-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--portfolio-slide-offset));
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes portfolio-slide-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--portfolio-slide-offset)));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .portfolio-transition-view.portfolio-slide-in {
+    overflow-x: clip;
+  }
+
+  .portfolio-transition-view.portfolio-slide-in > main {
+    animation: portfolio-slide-in var(--portfolio-slide-duration) var(--portfolio-slide-easing);
+  }
+
+  .portfolio-transition-view.portfolio-slide-out > main {
+    animation: portfolio-slide-out var(--portfolio-slide-duration) var(--portfolio-slide-easing) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-transition-view.portfolio-slide-out {
+    display: none;
+  }
+}

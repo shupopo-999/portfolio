@@ -1,0 +1,148 @@
+.portfolio-structure-editor {
+  align-self: start;
+  min-width: 0;
+  padding: clamp(14px, 2.5vw, 22px);
+  border: 1px solid var(--career-border);
+  border-radius: 16px;
+  background: var(--surface-color);
+  box-shadow: 0 8px 20px rgb(23 35 61 / 10%);
+}
+
+.portfolio-structure-editor h2 {
+  margin: 0 0 14px;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.portfolio-edit-fields {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.portfolio-edit-field {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-size: .88rem;
+  font-weight: 600;
+}
+
+.portfolio-edit-field :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 5px 8px;
+  border: 1px solid #8190a5;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--career-navy);
+  font: inherit;
+  font-weight: 400;
+}
+
+.portfolio-edit-field textarea {
+  resize: vertical;
+}
+
+.portfolio-structure-editor :is(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--career-blue);
+  outline-offset: 2px;
+}
+
+.portfolio-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.portfolio-edit-button {
+  min-height: 38px;
+  padding: 5px 8px;
+  border: 1px solid var(--career-border);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--career-navy);
+  font: inherit;
+  font-size: .86rem;
+  font-weight: 650;
+}
+
+.portfolio-edit-button:not(:disabled):hover {
+  border-color: var(--career-blue);
+  background: var(--career-light-blue);
+}
+
+.portfolio-edit-button:disabled {
+  opacity: .55;
+}
+
+.portfolio-edit-danger {
+  justify-self: start;
+  color: #922538;
+}
+
+.portfolio-edit-section,
+.portfolio-edit-item {
+  min-width: 0;
+  border: 1px solid var(--career-border);
+  border-radius: 9px;
+  background: #f8f9fb;
+}
+
+.portfolio-edit-item {
+  border-color: var(--career-pale);
+  background: #fff;
+}
+
+.portfolio-structure-editor summary {
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.portfolio-edit-section > .portfolio-edit-fields,
+.portfolio-edit-item > .portfolio-edit-fields {
+  padding: 0 9px 10px;
+}
+
+.portfolio-edit-blocks {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portfolio-edit-block {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--career-pale);
+}
+
+.portfolio-edit-block strong {
+  font-size: .85rem;
+}
+
+.portfolio-edit-hint {
+  margin: 0;
+  color: var(--career-muted);
+  font-size: .85rem;
+}
+
+@media (pointer: coarse) {
+  .portfolio-edit-button,
+  .portfolio-structure-editor summary {
+    min-height: 44px;
+  }
+
+  .portfolio-edit-field :is(input, select, textarea) {
+    font-size: 1rem;
+  }
+}

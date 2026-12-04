@@ -1,0 +1,234 @@
+.portfolio-page.account-page-narrow {
+  max-width: 540px;
+}
+
+.account-page-narrow .portfolio-hero {
+  padding: clamp(26px, 6vw, 40px);
+}
+
+.account-page-narrow .portfolio-hero h1 {
+  font-size: clamp(2rem, 5vw, 2.75rem);
+}
+
+.account-panel {
+  min-width: 0;
+}
+
+.account-panel h2 {
+  margin: 0 0 20px;
+  font-size: clamp(1.15rem, 3vw, 1.35rem);
+  font-weight: 700;
+}
+
+.account-panel > :last-child {
+  margin-bottom: 0;
+}
+
+.account-login-panel {
+  margin-top: 24px;
+}
+
+.account-totp-setup {
+  display: grid;
+  gap: 12px;
+  padding: clamp(12px, 3vw, 18px);
+  border: 1px solid var(--career-border);
+  border-radius: 10px;
+  background: var(--career-pale);
+}
+
+.account-totp-setup p {
+  margin: 0;
+}
+
+.account-totp-key,
+.account-totp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.account-totp-key label {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+
+.account-totp-key input {
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.account-totp-actions > :first-child {
+  flex: 1 1 155px;
+}
+
+.account-management-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 1.55fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.account-description,
+.account-form small {
+  color: var(--career-muted);
+}
+
+.account-form {
+  display: grid;
+  gap: 16px;
+}
+
+.account-form label,
+.account-form small {
+  display: block;
+}
+
+.account-form label {
+  font-weight: 600;
+}
+
+.account-form small {
+  margin-top: 6px;
+  font-weight: 400;
+}
+
+.account-form input {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 6px;
+  padding: 9px 12px;
+  border: 1px solid #8190a5;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--career-navy);
+  font: inherit;
+  font-weight: 400;
+}
+
+.account-page :is(a, button, input):focus-visible {
+  outline: 2px solid var(--career-blue);
+  outline-offset: 3px;
+}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--career-blue);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+}
+
+.account-button-secondary {
+  border-color: #8190a5;
+  background: #fff;
+  color: var(--career-navy);
+}
+
+.account-button-danger,
+.account-button-danger-outline {
+  border-color: #a32335;
+  background: #a32335;
+}
+
+.account-button-danger-outline {
+  background: transparent;
+  color: #a32335;
+}
+
+.account-button:hover:enabled {
+  filter: brightness(.9);
+}
+
+.account-button:disabled,
+.account-form input:disabled {
+  opacity: .6;
+}
+
+.account-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.account-list li {
+  padding: 12px 0;
+  border-top: 1px solid var(--career-border);
+}
+
+.account-list li:last-child {
+  padding-bottom: 0;
+}
+
+.account-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.account-row strong {
+  overflow-wrap: anywhere;
+}
+
+.account-edit-form,
+.account-delete-confirmation {
+  padding: clamp(14px, 3vw, 20px);
+  margin-top: 12px;
+  border-radius: 10px;
+  background: var(--career-pale);
+}
+
+.account-delete-confirmation {
+  background: #f7e5e7;
+  overflow-wrap: anywhere;
+}
+
+.account-error,
+.account-success {
+  padding: 12px 14px;
+  margin: 12px 0;
+  border-radius: 0 10px 10px 0;
+  border-inline-start: 3px solid currentColor;
+  overflow-wrap: anywhere;
+}
+
+.account-form .account-error {
+  margin: 0;
+}
+
+.account-error {
+  background: #fae1e4;
+  color: #8c1c2c;
+}
+
+.account-success {
+  background: #e1ece5;
+  color: #174b32;
+}
+
+.account-global-error {
+  max-width: 640px;
+  margin: 12px auto;
+}
+
+@media (max-width: 720px) {
+  .account-management-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .account-global-error {
+    margin-inline: 16px;
+  }
+}
