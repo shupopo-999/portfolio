@@ -157,6 +157,7 @@ type ItemProps = {
   imageEditing?: ImageEditing;
   permitLinks: boolean;
   isWorksPage: boolean;
+  isHomeSkillSection: boolean;
   insideAccent: boolean;
   dragEvents?: Pick<React.HTMLAttributes<HTMLElement>,
     'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onLostPointerCapture' | 'onClickCapture'>;
@@ -168,20 +169,22 @@ type ItemProps = {
 };
 
 function PortfolioItemView({
-  item, section, inline, imageEditing, permitLinks, isWorksPage, insideAccent,
+  item, section, inline, imageEditing, permitLinks, isWorksPage, isHomeSkillSection, insideAccent,
   dragEvents, onMoveKey, onDelete, onAddImage, dragging, dropBefore,
 }: ItemProps) {
   const timeline = section.layout === 'timeline';
+  const layout = isHomeSkillSection ? 'skill' : item.layout;
   const firstBlock = item.blocks[0];
-  const leadingLabel = (timeline || item.layout === 'dark') && firstBlock?.type === 'text' && firstBlock.format === 'label'
+  const leadingLabel = !isHomeSkillSection && (timeline || layout === 'dark') &&
+    firstBlock?.type === 'text' && firstBlock.format === 'label'
     ? firstBlock : undefined;
   const body = leadingLabel ? item.blocks.slice(1) : item.blocks;
   const media = body.filter((block): block is Extract<PortfolioBlock, { type: 'image' }> =>
     block.type === 'image' && Boolean(block.src || imageEditing));
   const workColumns = isWorksPage && media.length > 0;
-  const groupedMedia = media.length > 0 && (isWorksPage || ['split', 'skill', 'social'].includes(item.layout));
-  const split = !workColumns && item.layout === 'split' && groupedMedia;
-  const social = !workColumns && item.layout === 'social' && groupedMedia;
+  const groupedMedia = media.length > 0 && (isWorksPage || ['split', 'skill', 'social'].includes(layout));
+  const split = !workColumns && layout === 'split' && groupedMedia;
+  const social = !workColumns && layout === 'social' && groupedMedia;
   const Heading = section.title ? 'h3' : 'h2';
   const classes = [
     'portfolio-content-item',
@@ -280,9 +283,9 @@ function PortfolioItemView({
         </>
       ) : social ? <>{images}<div className="social-details">{title}{copy}{itemActions}</div></> : (
         <>
-          {item.layout === 'skill' && images}
+          {layout === 'skill' && images}
           {title}
-          {item.layout !== 'skill' && images}
+          {layout !== 'skill' && images}
           {copy}
           {itemActions}
         </>
@@ -394,6 +397,7 @@ export default function PortfolioPage({ page, inline, actions, imageEditing, ren
       </section>
 
       {page.sections.map(section => {
+        const isHomeSkillSection = page.path === '/' && (section.id === 'work-skills' || section.id === 'school-skills');
         const insideAccent = section.layout === 'stack' && section.items.length === 1 &&
           section.items[0].layout === 'accent' && !section.items[0].title;
         const headingVisible = Boolean(section.title || inline);
@@ -434,7 +438,8 @@ export default function PortfolioPage({ page, inline, actions, imageEditing, ren
             <div className={sectionLayouts[section.layout]} data-canvas-items={Boolean(actions) || undefined}>
               {section.items.map((item, index) => (
                 <PortfolioItemView key={item.id} item={item} section={section} inline={inline} imageEditing={imageEditing}
-                  permitLinks={permitLinks} isWorksPage={isWorksPage} insideAccent={insideAccent}
+                  permitLinks={permitLinks} isWorksPage={isWorksPage} isHomeSkillSection={isHomeSkillSection}
+                  insideAccent={insideAccent}
                   dragging={drag.view?.itemId === item.id}
                   dropBefore={target?.beforeItemId === item.id ? target.edge : undefined}
                   onMoveKey={actions && (event => moveWithKeyboard(event, section, index))}
