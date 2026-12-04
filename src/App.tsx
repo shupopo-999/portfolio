@@ -11,13 +11,21 @@ import { createPage, movePortfolioPage, PageDropPosition } from './content/portf
 
 import { BrowserRouter as Router, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- Webpack reads this runtime variable.
+declare let __webpack_public_path__: string;
+
 let portfolioPagesLoaded = false;
-const PortfolioPages = lazy(() => import(
-  /* webpackChunkName: "portfolio-content" */ './components/PortfolioPages'
-).then((module) => {
-  portfolioPagesLoaded = true;
-  return module;
-}).catch(() => ({ default: PortfolioLoadError })));
+const PortfolioPages = lazy(() => {
+  if (process.env.NODE_ENV === 'production') {
+    // Send both private webpack chunks through the session-aware API route.
+    __webpack_public_path__ = '/api/portfolio/runtime?file=';
+  }
+  return import(/* webpackChunkName: "portfolio-content" */ './components/PortfolioPages')
+    .then((module) => {
+      portfolioPagesLoaded = true;
+      return module;
+    }).catch(() => ({ default: PortfolioLoadError }));
+});
 
 type SlideDirection = 'forward' | 'backward';
 type OutgoingPage = {

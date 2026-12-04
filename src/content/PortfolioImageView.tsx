@@ -20,12 +20,17 @@ type Props = {
   edit?: ImageSourceEdit;
 };
 
+function imageRequestUrl(src: string) {
+  const builtinPrefix = '/api/portfolio/assets/';
+  return src.startsWith(builtinPrefix) ? `/api/portfolio/assets?file=${src.slice(builtinPrefix.length)}` : src;
+}
+
 export default function PortfolioImageView({ image, imageClassName, className, label = '画像', lazy = true, edit }: Props) {
   const picker = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const picture = image?.src ? (
-    <img className={imageClassName} src={image.src} alt={image.alt} loading={lazy ? 'lazy' : undefined}
+    <img className={imageClassName} src={imageRequestUrl(image.src)} alt={image.alt} loading={lazy ? 'lazy' : undefined}
       draggable={edit ? false : undefined} />
   ) : null;
 

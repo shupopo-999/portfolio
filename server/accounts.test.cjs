@@ -16,8 +16,10 @@ const userCredentials = { username: '一般ユーザー', password: 'test-member
 const contentPages = ['/', '/work-history', '/blog', '/deli', '/sns'];
 const loginEntryPoints = ['static/css/main.test.css', 'static/js/main.test.js'];
 const privateChunkPath = 'static/js/portfolio-content.test.chunk.js';
+const privateStylePath = 'static/css/portfolio-content.test.chunk.css';
 const privateAssets = new Map([
   [privateChunkPath, 'Private portfolio content'],
+  [privateStylePath, 'Private portfolio styles'],
   [`${privateChunkPath}.map`, 'Private portfolio source'],
   ['static/media/portfolio.test.png', 'Private portfolio image'],
 ]);
@@ -48,7 +50,7 @@ async function createFixture(t, { withStatic = false } = {}) {
       ['index.html', appShell],
       ['asset-manifest.json', JSON.stringify({
         entrypoints: loginEntryPoints,
-        files: { 'portfolio-content.js': `/${privateChunkPath}` },
+        files: { 'portfolio-content.js': `/${privateChunkPath}`, 'portfolio-content.css': `/${privateStylePath}` },
       })],
       ['icon.ico', 'Public site icon'],
       ...loginEntryPoints.map(entry => [entry, 'Public login bundle']),
@@ -494,6 +496,11 @@ test('signed-out visitors can load login but cannot fetch portfolio pages or ass
     assert.ok(!(await response.text()).includes(content), asset);
     assert.equal((await app.visit(`/${asset}`, { method: 'HEAD' })).status, 401, asset);
   }
+  for (const asset of [privateChunkPath, privateStylePath]) {
+    const runtime = `/api/portfolio/runtime?file=${asset}`;
+    assert.equal((await app.visit(runtime)).status, 401);
+    assert.equal((await app.visit(runtime, { method: 'HEAD' })).status, 401);
+  }
 });
 
 test('both roles can fetch portfolio content only while their sessions are valid', async t => {
@@ -518,6 +525,21 @@ test('both roles can fetch portfolio content only while their sessions are valid
       assert.match(cacheControl, /\bno-store\b/);
       assert.equal(await response.text(), content);
     }
+    for (const [asset, type] of [[privateChunkPath, 'text/javascript'], [privateStylePath, 'text/css']]) {
+      const runtime = `/api/portfolio/runtime?file=${asset}`;
+      const response = await app.visit(runtime, { cookie });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('content-type'), `${type}; charset=utf-8`);
+      assert.match(response.headers.get('cache-control'), /\bno-store\b/);
+      assert.equal(await response.text(), privateAssets.get(asset));
+      const head = await app.visit(runtime, { cookie, method: 'HEAD' });
+      assert.equal(head.status, 200);
+      assert.equal(head.headers.get('content-type'), `${type}; charset=utf-8`);
+      assert.equal(await head.text(), '');
+    }
+    for (const invalid of ['../index.html', loginEntryPoints[0], `${privateChunkPath}.map`, `${privateChunkPath}&file=${privateStylePath}`]) {
+      await expectJson(await app.visit(`/api/portfolio/runtime?file=${invalid}`, { cookie }), 404);
+    }
   }
 
   const management = await app.visit('/admin/accounts', { cookie: admin.cookie });
@@ -538,4 +560,5 @@ test('both roles can fetch portfolio content only while their sessions are valid
   const privateChunk = await app.visit(`/${privateChunkPath}`, { cookie: admin.cookie });
   assert.equal(privateChunk.status, 401);
   await privateChunk.text();
+  await expectJson(await app.visit(`/api/portfolio/runtime?file=${privateChunkPath}`, { cookie: admin.cookie }), 401);
 });

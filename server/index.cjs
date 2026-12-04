@@ -2,13 +2,13 @@ const { existsSync } = require('node:fs');
 const { createServer } = require('node:http');
 const path = require('node:path');
 const { databasePath: configuredDatabasePath, projectDir } = require('./config.cjs');
-const { createAccountHandler, readEntryAssets } = require('./request-handler.cjs');
+const { createAccountHandler, readBuildAssets } = require('./request-handler.cjs');
 const { openStore } = require('./store.cjs');
 
 function createAccountServer({ databasePath, secureCookies = true, staticDir } = {}) {
-  const entryAssets = staticDir ? readEntryAssets(staticDir) : null;
+  const buildAssets = staticDir ? readBuildAssets(staticDir) : null;
   const store = openStore(databasePath ?? configuredDatabasePath);
-  const handleRequest = createAccountHandler({ store, secureCookies, staticDir, entryAssets });
+  const handleRequest = createAccountHandler({ store, secureCookies, staticDir, buildAssets });
   const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, handleRequest);
   server.once('close', () => store.close());
   return server;

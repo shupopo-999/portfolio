@@ -106,6 +106,14 @@ test('portfolio writes and draft images require an administrator', async t => {
   const builtin = await request('/api/portfolio/assets/c%2B%2B.png', { method: 'HEAD', cookie: user });
   assert.equal(builtin.status, 200);
   assert.equal(builtin.headers.get('content-type'), 'image/png');
+  const builtinAlias = '/api/portfolio/assets?file=c%2B%2B.png';
+  await expectJson(await request(builtinAlias), 401);
+  const alternate = await request(builtinAlias, { method: 'HEAD', cookie: user });
+  assert.equal(alternate.status, 200);
+  assert.equal(alternate.headers.get('content-type'), builtin.headers.get('content-type'));
+  assert.equal(alternate.headers.get('content-length'), builtin.headers.get('content-length'));
+  await expectJson(await request(`${builtinAlias}&file=c%2B%2B.png`, { cookie: user }), 404);
+  await expectJson(await request('/api/portfolio/assets?file=../config.cjs', { cookie: admin }), 404);
 });
 
 function imageFrame(id, src = '') {

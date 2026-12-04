@@ -192,16 +192,22 @@ function createDatabaseLoginLimiter(db) {
   };
 }
 
-function readEntryAssets(staticDir) {
+function readBuildAssets(staticDir) {
   const manifest = JSON.parse(readFileSync(path.join(staticDir, 'asset-manifest.json'), 'utf8'));
-  const contentChunk = manifest.files?.['portfolio-content.js'];
-  if (!/^\/static\/js\/portfolio-content\.[a-z0-9]+\.chunk\.js$/i.test(contentChunk) ||
+  const contentScript = manifest.files?.['portfolio-content.js'];
+  const contentStyle = manifest.files?.['portfolio-content.css'];
+  const privateChunks = [contentScript, contentStyle].filter(file => file !== undefined);
+  if (!/^\/static\/js\/portfolio-content\.[a-z0-9]+\.chunk\.js$/i.test(contentScript) ||
+      (contentStyle !== undefined && !/^\/static\/css\/portfolio-content\.[a-z0-9]+\.chunk\.css$/i.test(contentStyle)) ||
       !Array.isArray(manifest.entrypoints) || !manifest.entrypoints.some(file => file.endsWith('.js')) ||
-      manifest.entrypoints.some(file => file === contentChunk.slice(1) ||
+      manifest.entrypoints.some(file => privateChunks.includes(`/${file}`) ||
         !/^static\/(js\/[^/]+\.js|css\/[^/]+\.css)$/i.test(file))) {
     throw new Error('閲覧制限用のビルドが必要です。npm run build を実行してください。');
   }
-  return new Set(manifest.entrypoints.map(file => `/${file}`));
+  return {
+    entrypoints: new Set(manifest.entrypoints.map(file => `/${file}`)),
+    privateChunks: new Set(privateChunks),
+  };
 }
 
 async function serveStatic(request, response, pathname, staticDir, status) {
@@ -228,7 +234,7 @@ async function serveStatic(request, response, pathname, staticDir, status) {
 
 function createAccountHandler({
   store, secureCookies = true, staticDir,
-  entryAssets = staticDir ? readEntryAssets(staticDir) : null,
+  buildAssets = staticDir ? readBuildAssets(staticDir) : null,
   limitLogin = createLoginLimiter(),
 }) {
   return async function handleRequest(request, response) {
@@ -237,10 +243,10 @@ function createAccountHandler({
     response.setHeader('Referrer-Policy', 'same-origin');
     response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     try {
-      const { pathname, search } = new URL(request.url, 'http://localhost');
+      const { pathname, search, searchParams } = new URL(request.url, 'http://localhost');
       if (pathname === '/api' || pathname.startsWith('/api/')) {
         response.setHeader('Cache-Control', 'no-store');
-        await handleApi(request, response, pathname);
+        await handleApi(request, response, pathname, searchParams);
       } else {
         await handleContent(request, response, pathname, search);
       }
@@ -265,7 +271,7 @@ function createAccountHandler({
 
     response.setHeader('Cache-Control', 'private, no-store');
     let status = 200;
-    if (!isPublicPath(pathname, entryAssets)) {
+    if (!isPublicPath(pathname, buildAssets.entrypoints)) {
       const denial = getContentDenial(pathname, search, await store.sessionUser(sessionToken(request)));
       if (denial?.status === 302) {
         response.writeHead(302, { Location: denial.location }).end();
@@ -280,9 +286,10 @@ function createAccountHandler({
     }
   }
 
-  async function handleApi(request, response, pathname) {
+  async function handleApi(request, response, pathname, searchParams) {
     const { method } = request;
-    const secureCookie = ['GET', 'HEAD'].includes(method) ? secureCookies : requireSameOrigin(request, secureCookies);
+    const readMethod = method === 'GET' || method === 'HEAD';
+    const secureCookie = readMethod ? secureCookies : requireSameOrigin(request, secureCookies);
     const token = sessionToken(request);
 
     if (method === 'GET' && pathname === '/api/auth/session') {
@@ -339,9 +346,20 @@ function createAccountHandler({
       return sendJson(response, 200, await store.portfolio.getContent());
     }
 
+    const assetFile = searchParams.size === 1 ? searchParams.get('file') : null;
+    if (pathname === '/api/portfolio/runtime' && readMethod) {
+      await requireViewer(token);
+      response.setHeader('Cache-Control', 'private, no-store');
+      const filename = `/${assetFile ?? ''}`;
+      if (!buildAssets?.privateChunks.has(filename) || !await serveStatic(request, response, filename, staticDir, 200)) {
+        throw new RequestError(404, 'ファイルが見つかりません。');
+      }
+      return;
+    }
+
     const uploadMatch = pathname.match(/^\/api\/portfolio\/images\/([a-f0-9]{64})$/);
     const assetMatch = pathname.match(/^\/api\/portfolio\/assets\/([^/]+)$/);
-    if ((uploadMatch || assetMatch) && ['GET', 'HEAD'].includes(method)) {
+    if (readMethod && (uploadMatch || assetMatch || pathname === '/api/portfolio/assets')) {
       const viewer = await requireViewer(token);
       let image;
       if (uploadMatch) {
@@ -349,11 +367,11 @@ function createAccountHandler({
       } else {
         let filename;
         try {
-          filename = decodeURIComponent(assetMatch[1]);
+          filename = assetMatch ? decodeURIComponent(assetMatch[1]) : assetFile;
         } catch {
           throw new RequestError(404, '画像が見つかりません。');
         }
-        image = await store.portfolio.getBuiltinImage(filename, viewer.role === 'admin');
+        if (filename) image = await store.portfolio.getBuiltinImage(filename, viewer.role === 'admin');
       }
       if (!image) throw new RequestError(404, '画像が見つかりません。');
 
@@ -424,4 +442,4 @@ function createAccountHandler({
   }
 }
 
-module.exports = { createAccountHandler, createDatabaseLoginLimiter, readEntryAssets };
+module.exports = { createAccountHandler, createDatabaseLoginLimiter, readBuildAssets };
