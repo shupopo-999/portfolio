@@ -13,12 +13,20 @@ import { BrowserRouter as Router, Link, Navigate, Route, Routes, useLocation, us
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Webpack reads this runtime variable.
 declare let __webpack_public_path__: string;
+type ChunkFilename = (chunkId: string | number) => string;
+declare let __webpack_get_script_filename__: ChunkFilename;
+declare const __webpack_require__: { miniCssF: ChunkFilename };
 
 let portfolioPagesLoaded = false;
 const PortfolioPages = lazy(() => {
   if (process.env.NODE_ENV === 'production') {
-    // Send both private webpack chunks through the session-aware API route.
+    // Amplify keeps session cookies when the asset extension is encoded in the query.
     __webpack_public_path__ = '/api/portfolio/runtime?file=';
+    const scriptFilename = __webpack_get_script_filename__;
+    const styleFilename = __webpack_require__.miniCssF;
+    const encodeDots = (filename: string) => filename.replace(/\./g, '%2E');
+    __webpack_get_script_filename__ = chunkId => encodeDots(scriptFilename(chunkId));
+    __webpack_require__.miniCssF = chunkId => encodeDots(styleFilename(chunkId));
   }
   return import(/* webpackChunkName: "portfolio-content" */ './components/PortfolioPages')
     .then((module) => {

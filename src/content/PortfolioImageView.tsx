@@ -22,7 +22,9 @@ type Props = {
 
 function imageRequestUrl(src: string) {
   const builtinPrefix = '/api/portfolio/assets/';
-  return src.startsWith(builtinPrefix) ? `/api/portfolio/assets?file=${src.slice(builtinPrefix.length)}` : src;
+  if (!src.startsWith(builtinPrefix)) return src;
+  const filename = src.slice(builtinPrefix.length).replace(/\./g, '%2E');
+  return `/api/portfolio/assets?file=${filename}`;
 }
 
 export default function PortfolioImageView({ image, imageClassName, className, label = '画像', lazy = true, edit }: Props) {

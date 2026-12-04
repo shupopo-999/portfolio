@@ -497,7 +497,7 @@ test('signed-out visitors can load login but cannot fetch portfolio pages or ass
     assert.equal((await app.visit(`/${asset}`, { method: 'HEAD' })).status, 401, asset);
   }
   for (const asset of [privateChunkPath, privateStylePath]) {
-    const runtime = `/api/portfolio/runtime?file=${asset}`;
+    const runtime = `/api/portfolio/runtime?file=${asset.replace(/\./g, '%2E')}`;
     assert.equal((await app.visit(runtime)).status, 401);
     assert.equal((await app.visit(runtime, { method: 'HEAD' })).status, 401);
   }
@@ -526,7 +526,7 @@ test('both roles can fetch portfolio content only while their sessions are valid
       assert.equal(await response.text(), content);
     }
     for (const [asset, type] of [[privateChunkPath, 'text/javascript'], [privateStylePath, 'text/css']]) {
-      const runtime = `/api/portfolio/runtime?file=${asset}`;
+      const runtime = `/api/portfolio/runtime?file=${asset.replace(/\./g, '%2E')}`;
       const response = await app.visit(runtime, { cookie });
       assert.equal(response.status, 200);
       assert.equal(response.headers.get('content-type'), `${type}; charset=utf-8`);

@@ -106,7 +106,7 @@ test('portfolio writes and draft images require an administrator', async t => {
   const builtin = await request('/api/portfolio/assets/c%2B%2B.png', { method: 'HEAD', cookie: user });
   assert.equal(builtin.status, 200);
   assert.equal(builtin.headers.get('content-type'), 'image/png');
-  const builtinAlias = '/api/portfolio/assets?file=c%2B%2B.png';
+  const builtinAlias = '/api/portfolio/assets?file=c%2B%2B%2Epng';
   await expectJson(await request(builtinAlias), 401);
   const alternate = await request(builtinAlias, { method: 'HEAD', cookie: user });
   assert.equal(alternate.status, 200);
