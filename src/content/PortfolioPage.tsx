@@ -113,7 +113,7 @@ function PortfolioBlockView({ block, onText, imageEdit, permitLinks, editing, la
     if (!permitLinks) return null;
     return editing
       ? <div className="portfolio-link"><EditableText value={block.label} label="リンクの表示名" onChange={onText} /></div>
-      : <a className="portfolio-link" href={block.href} rel="noopener noreferrer">{block.label || 'リンクを開く'}</a>;
+      : <a className="portfolio-link" href={block.href} target="_blank" rel="noopener noreferrer">{block.label || 'リンクを開く'}</a>;
   }
   if (!block.text && !editing) return null;
 
